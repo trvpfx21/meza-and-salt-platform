@@ -1,0 +1,19 @@
+{
+  "name": "Meza & Salt — Order & Delivery",
+  "short_name": "Meza",
+  "description": "Fire-grilled chicken and Kampala delivery from Kisimenti, Kyanja and Kansanga.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#fbf8f4",
+  "theme_color": "#ff4500",
+  "icons": [
+    {
+      "src": "/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

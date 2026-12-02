@@ -1,0 +1,25 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local dev state — never commit
+.env
+meza.db
+*.db
+*.sqlite3
+alembic_check.db
+
+# Logs
+*.log
+
+# OS
+Thumbs.db
+.DS_Store
+app/static/uploads/
+
+# Design reference material (includes a nested checkout)
+references/
+.cloud-attachments/
+.idea/

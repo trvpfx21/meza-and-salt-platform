@@ -1,0 +1,374 @@
+/* ============================================================================
+   Meza & Salt — console layer
+   Loaded after motion.css. Organises the operational screens (kitchen board,
+   My orders, dispatch) into sections, and fixes the places where fixed-width
+   header items used to collide at laptop widths.
+   ========================================================================== */
+
+/* ---------- 1. header: nothing collides ----------------------------------- */
+.topbar { gap: 12px; }
+@media (min-width: 861px) { .topbar { flex-wrap: nowrap; } }
+.brand { min-width: 0; max-width: 260px; }
+/* the wordmark is inline text, not a column of flex items — it used to stack
+   "Meza / & / Salt" into three lines on any width */
+.brand-text { display: block; min-width: 0; white-space: nowrap; }
+.brand-text small {
+  display: block; max-width: 100%;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.nav { min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.nav::-webkit-scrollbar { display: none; }
+.topbar-right { gap: 6px; }
+.topbar-right > *, .topbar-right .search-btn, .topbar-right .live-dot { flex: none; }
+.account-btn #accountName {
+  max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+@media (max-width: 1400px) {
+  .live-dot { display: none; }          /* the pill is useful, not decoration */
+}
+@media (max-width: 1320px) {
+  .search-btn .search-label, .search-btn kbd { display: none; }
+  .search-btn { padding: 8px 10px; }
+}
+@media (max-width: 1080px) {
+  .brand { max-width: 200px; }
+  .brand-text small { display: none; }
+  .account-btn #accountName { display: none; }
+}
+@media (max-width: 700px) {
+  .brand { max-width: 150px; }
+}
+
+/* the kanban needs a container to lay its columns out */
+.board { align-items: start; }
+.board-col { min-height: 120px; }
+
+/* the header's real height drives every sticky offset, set from JS as --header-h */
+
+/* ---------- 2. page head + toolbars --------------------------------------- */
+.page-head { flex-wrap: wrap; gap: 14px; align-items: flex-end; }
+.page-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.toolbar {
+  display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.toolbar .shop-search { min-width: 240px; }
+.toolbar .btn.ember { box-shadow: var(--shadow-sm); }
+
+/* ---------- 3. segmented sections ----------------------------------------- */
+.seg {
+  display: inline-flex; gap: 4px; padding: 4px;
+  border: 1px solid var(--line); border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  box-shadow: var(--shadow-xs);
+  max-width: 100%; overflow-x: auto; scrollbar-width: none;
+}
+.seg::-webkit-scrollbar { display: none; }
+.seg-btn {
+  flex: none; display: inline-flex; align-items: center; gap: 7px;
+  font: inherit; font-size: 13px; font-weight: 650; color: var(--muted);
+  padding: 9px 16px; border-radius: 999px; border: 0; background: none;
+  cursor: pointer; white-space: nowrap;
+  transition: background var(--dur-mid) var(--ease-out-quint),
+              color var(--dur-mid) var(--ease-out-quint),
+              box-shadow var(--dur-mid) var(--ease-out-quint);
+}
+.seg-btn:hover { color: var(--ink); background: var(--bg-alt); }
+.seg-btn.on {
+  background: var(--ink); color: var(--bg);
+  box-shadow: 0 6px 16px rgba(17, 17, 17, .16);
+}
+.seg-count {
+  min-width: 20px; padding: 1px 7px; border-radius: 999px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  font-size: 11px; font-weight: 800; line-height: 1.6; text-align: center;
+}
+.seg-btn.on .seg-count { background: color-mix(in srgb, var(--bg) 24%, transparent); }
+.seg-panel { margin-top: 18px; }
+.seg-panel.panel-in { animation: msFadeInUp .32s var(--ease-out-expo) both; }
+@media (max-width: 560px) {
+  .seg { width: 100%; }
+  .seg-btn { flex: 1; justify-content: center; padding: 9px 10px; font-size: 12.5px; }
+}
+
+/* ---------- 4. ops summary strip ------------------------------------------ */
+.ops-strip {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px; margin-bottom: 16px;
+}
+.ops-pill {
+  display: flex; align-items: baseline; gap: 8px;
+  padding: 13px 15px; border-radius: var(--radius);
+  border: 1px solid var(--line); background: var(--surface);
+  box-shadow: var(--shadow-xs); min-width: 0;
+}
+.ops-pill strong {
+  font-family: var(--serif); font-size: 21px; letter-spacing: -.02em;
+  white-space: nowrap;
+}
+.ops-pill span { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+.ops-pill.ok { border-color: color-mix(in srgb, var(--ok) 30%, var(--line)); }
+.ops-pill.ok strong { color: var(--ok); }
+.ops-pill.warn { border-color: color-mix(in srgb, var(--warn) 34%, var(--line)); background: color-mix(in srgb, var(--warn) 6%, var(--surface)); }
+.ops-pill.warn strong { color: var(--warn); }
+.ops-pill.bad { border-color: color-mix(in srgb, var(--bad) 38%, var(--line)); background: color-mix(in srgb, var(--bad) 7%, var(--surface)); }
+.ops-pill.bad strong { color: var(--bad); }
+
+/* ---------- 5. filter chips ------------------------------------------------ */
+.filters {
+  display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px;
+}
+.filter-chip {
+  font: inherit; font-size: 12.5px; font-weight: 650; color: var(--ink-soft);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
+  padding: 8px 14px; cursor: pointer; white-space: nowrap;
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease),
+              color var(--dur) var(--ease), transform var(--dur) var(--ease-spring);
+}
+.filter-chip span { opacity: .55; margin-left: 4px; font-weight: 700; }
+.filter-chip:hover { border-color: var(--line-strong); transform: translateY(-1px); }
+.filter-chip.on { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.filter-chip.on span { opacity: .8; }
+.filter-chip.danger.on { background: var(--bad); border-color: var(--bad); color: #fff; }
+
+/* ---------- 6. order board ------------------------------------------------ */
+.board-col {
+  display: flex; flex-direction: column; gap: 10px;
+  min-width: 0; padding: 10px; border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg-alt) 55%, var(--surface));
+}
+.col-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.col-head h3 { margin: 0 0 2px; font-size: 13px; letter-spacing: .04em; color: var(--ink); text-transform: uppercase; }
+.col-head small { font-size: 11px; display: block; line-height: 1.35; }
+.count-pill {
+  flex: none; font-size: 11px; font-weight: 800; color: var(--muted);
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: 999px; padding: 2px 8px;
+}
+.col-body { display: flex; flex-direction: column; gap: 10px; }
+.col-empty {
+  padding: 16px 10px; text-align: center; font-size: 12px; color: var(--muted);
+  border: 1px dashed var(--line-strong); border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--surface) 60%, transparent);
+}
+
+.ticket { margin: 0; padding: 13px; }
+.ticket.is-late { border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--bad) 20%, transparent), var(--shadow-sm); }
+.ticket header { align-items: center; }
+.ticket-no {
+  font: inherit; font-weight: 750; letter-spacing: .01em; color: var(--ink);
+  background: none; border: 0; padding: 0; cursor: pointer; text-align: left;
+  border-radius: 6px;
+}
+.ticket-no:hover { color: var(--accent); text-decoration: underline; }
+.ticket .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 10px; }
+.ticket .meta .note {
+  flex-basis: 100%; font-style: italic; color: var(--ink-soft);
+  background: var(--bg-alt); border-radius: 8px; padding: 6px 9px; margin-top: 2px;
+}
+.eta-live {
+  font-size: 11.5px; font-weight: 650; color: var(--ink-soft);
+  background: var(--accent-soft); border-radius: 999px; padding: 2px 9px;
+}
+.ticket .acts { gap: 6px; }
+.ticket .acts .btn { flex: 0 1 auto; }
+
+/* ---------- 7. history ---------------------------------------------------- */
+.history-block {
+  margin-top: 22px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--surface); box-shadow: var(--shadow-xs); overflow: hidden;
+}
+.history-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 14px 16px; border-bottom: 1px solid transparent;
+}
+.history-head h2 { margin: 0; font-size: 16px; }
+.history-head .hint { font-family: var(--font); font-size: 12px; margin-left: 6px; }
+.history-body { padding: 4px 16px 14px; }
+.history-empty { padding: 22px 16px; text-align: center; }
+.hist-group + .hist-group { margin-top: 14px; }
+.hist-label {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 10.5px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase;
+  color: var(--muted); margin-bottom: 6px;
+}
+.hist-row {
+  display: grid; grid-template-columns: 120px 1fr auto; gap: 10px; align-items: center;
+  width: 100%; font: inherit; text-align: left; cursor: pointer;
+  padding: 9px 8px; border: 0; border-radius: 10px; background: none; color: var(--ink);
+  transition: background var(--dur) var(--ease);
+}
+.hist-row:hover { background: var(--bg-alt); }
+.hist-no { font-weight: 700; font-size: 13px; }
+.hist-meta { font-size: 12px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hist-amt { font-size: 13px; font-weight: 650; white-space: nowrap; }
+@media (max-width: 640px) {
+  .hist-row { grid-template-columns: 1fr auto; }
+  .hist-meta { grid-column: 1 / -1; order: 3; white-space: normal; }
+}
+
+/* ---------- 8. menu availability ------------------------------------------ */
+.avail-summary { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+.avail-grid {
+  display: grid; gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+}
+.avail-card {
+  display: flex; align-items: center; gap: 12px;
+  padding: 11px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--surface); transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.avail-card:hover { border-color: color-mix(in srgb, var(--accent) 30%, var(--line)); box-shadow: var(--shadow-xs); }
+.avail-card.is-out { opacity: .72; background: color-mix(in srgb, var(--bad) 4%, var(--surface)); }
+.avail-thumb {
+  position: relative; width: 46px; height: 46px; flex: none; border-radius: 10px;
+  overflow: hidden; display: grid; place-items: center;
+  background: var(--bg-alt); color: var(--muted);
+}
+.avail-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.avail-thumb svg { width: 22px; height: 22px; opacity: .45; }
+.avail-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.avail-main strong { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.avail-main small { font-size: 11.5px; color: var(--muted); }
+.avail-main .tag { align-self: flex-start; margin-top: 3px; }
+.avail-card .btn { flex: none; }
+
+/* ---------- 9. riders, fleet, dispatch pool -------------------------------- */
+.dot {
+  display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+  margin-right: 4px; background: var(--muted); vertical-align: middle;
+}
+.dot.ok { background: var(--ok); }
+.dot.busy { background: var(--accent); }
+.dot.off { background: var(--muted); opacity: .6; }
+.row-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+.fleet-panel .panel-head h2 { margin: 0; font-size: 16px; }
+.fleet-legend { display: flex; gap: 12px; font-size: 11.5px; color: var(--muted); flex-wrap: wrap; }
+.fleet-legend .dot { margin-right: 3px; }
+.fleet-map { height: 320px; border-radius: var(--radius); overflow: hidden; }
+.fleet-list { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.fleet-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 11px; border-radius: 10px; background: var(--bg-alt);
+  font-size: 12.5px;
+}
+.fleet-row .tag { margin-left: auto; }
+
+.pool-rows { display: flex; flex-direction: column; gap: 8px; }
+.pool-row {
+  display: flex; align-items: center; gap: 11px; width: 100%;
+  text-align: left; cursor: pointer; font: inherit;
+  padding: 11px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--ink);
+  transition: border-color var(--dur) var(--ease), transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.pool-row:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); transform: translateY(-1px); box-shadow: var(--shadow-sm); }
+.pool-avatar {
+  width: 36px; height: 36px; flex: none; border-radius: 50%;
+  display: grid; place-items: center; color: #fff; font-size: 12px; font-weight: 800;
+  background: linear-gradient(150deg, #ff6a2b, var(--accent));
+}
+.pool-row .row-main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.pool-row .row-main small { color: var(--muted); font-size: 11.5px; }
+.round-note {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 10px 12px; margin-bottom: 10px; border-radius: 10px;
+  background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+  font-size: 12.5px;
+}
+.pool-foot { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
+
+/* ---------- 10. customer order cards -------------------------------------- */
+.order-cards { display: flex; flex-direction: column; gap: 12px; }
+.order-card {
+  border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--surface); box-shadow: var(--shadow-xs);
+  padding: 15px 16px; display: flex; flex-direction: column; gap: 10px;
+}
+.order-card.is-late { border-color: color-mix(in srgb, var(--bad) 42%, var(--line)); }
+.order-card header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.oc-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 12.5px; color: var(--muted); }
+.steps { display: flex; gap: 6px; flex-wrap: wrap; }
+.step {
+  font-size: 10.5px; font-weight: 650; letter-spacing: .02em;
+  padding: 4px 9px; border-radius: 999px;
+  border: 1px solid var(--line); color: var(--muted); background: var(--surface);
+}
+.step.done { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 30%, var(--line)); background: color-mix(in srgb, var(--ok) 8%, var(--surface)); }
+.step.now { color: #fff; background: var(--accent); border-color: var(--accent); box-shadow: 0 4px 12px var(--accent-soft); }
+.oc-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.oc-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* ---------- 11. overlap fixes --------------------------------------------- */
+/* KPI numbers used to spill over their own captions on narrow cards */
+.kpi { min-width: 0; overflow: hidden; }
+.kpi strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 6px; }
+.kpi span { display: block; line-height: 1.4; }
+.stat, .kpi { min-width: 0; }
+
+/* toasts must not sit on the rider's bottom tabs */
+.toasts { bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 1300; }
+@supports selector(body:has(.rider-tabs)) {
+  body:has(.rider-tabs) .toasts { bottom: calc(92px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 640px) {
+  .toasts { left: 12px; right: 12px; transform: none; align-items: stretch; }
+  .toast { text-align: center; }
+}
+
+/* sticky shop tools must clear the real header height */
+.shop-tools { top: calc(var(--header-h, 64px) + 6px); }
+
+/* ---------- 12. motion ---------------------------------------------------- */
+.ticket, .order-card, .avail-card, .ops-pill { transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), transform var(--dur) var(--ease); }
+.board-col > .col-body > .ticket { animation: msFadeInUp .3s var(--ease-out-expo) both; }
+@media (prefers-reduced-motion: reduce) {
+  .board-col > .col-body > .ticket,
+  .seg-panel.panel-in { animation: none !important; }
+}
+
+/* ---------- 13. owner console + ratings ----------------------------------- */
+/* Six owner workspaces. Two columns that collapse, never two cards on top of
+   each other: every panel is grid/flex, no absolute positioning. */
+.owner-split { display: grid; grid-template-columns: 1.15fr 1fr; gap: 18px; align-items: start; }
+.owner-split > * { min-width: 0; }
+@media (max-width: 1000px) { .owner-split { grid-template-columns: 1fr; } }
+.panel .panel-head { flex-wrap: wrap; gap: 10px; }
+.panel .panel-head h2 { min-width: 0; }
+.row-card.tight { padding: 9px 12px; }
+
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.table th {
+  text-align: left; font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase;
+  color: var(--muted); padding: 10px 12px; border-bottom: 1px solid var(--line);
+  background: var(--bg-alt); white-space: nowrap;
+}
+.table td { padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.table tr:last-child td { border-bottom: 0; }
+
+/* Ratings on the menu card */
+.rating-line {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 12px; color: #f59e0b; letter-spacing: .06em; line-height: 1;
+}
+.rating-line small { color: var(--muted); font-size: 11px; letter-spacing: 0; }
+
+/* Rating a delivered order, dish by dish */
+.rate-dishes { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.rate-dish {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--line);
+  border-radius: 10px; background: var(--bg-alt);
+}
+.rate-dish strong { font-size: 13px; min-width: 0; }
+.star-row { display: flex; gap: 2px; }
+.star-btn {
+  font: inherit; font-size: 21px; line-height: 1; padding: 0 2px;
+  border: 0; background: none; color: var(--line-strong); cursor: pointer;
+  transition: color var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+.star-btn:hover { transform: translateY(-1px); }
+.star-btn.on { color: #f59e0b; }
