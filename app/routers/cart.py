@@ -25,6 +25,7 @@ from app.models.orders import Cart, CartItem, Order, OrderEvent, OrderItem
 from app.routers.catalog import effective_available
 from app.security import Role, get_current_user, require_roles
 from app.services.bus import bus
+from app.services.pricing import selling_price
 from app.services.state_machine import effective_state, is_orderable, now_utc
 
 router = APIRouter(prefix="/api", tags=["cart"])
@@ -100,7 +101,7 @@ def _validate_and_price(db: Session, branch_id: int, items: list[CartItem]) -> t
         group_map = {g.id: g for g in groups}
         group_counts: dict[int, int] = {g.id: 0 for g in groups}
 
-        price = product.price_ugx
+        price = selling_price(product)
         for sel in (item.selected_options or []):
             opt_id = int(sel.get("option_id", 0))
             opt = db.get(Option, opt_id)
@@ -262,7 +263,7 @@ def add_item(payload: AddItemIn, db: Session = Depends(get_db), user=Depends(get
         if g.max_select > 0 and count > g.max_select:
             raise ApiError(422, "option_group_exceeded", f"Option group '{g.name}' allows at most {g.max_select} selection(s).")
 
-    unit = product.price_ugx + sum(o.price_delta_ugx for o in opts.values())
+    unit = selling_price(product) + sum(o.price_delta_ugx for o in opts.values())
     cart = _get_cart(db, user.id, payload.branch_id)
     existing = db.scalar(select(CartItem).where(
         CartItem.cart_id == cart.id, CartItem.product_id == payload.product_id,
@@ -487,7 +488,7 @@ def reorder(order_id: int, db: Session = Depends(get_db),
             skipped.append(product.name)
             continue
 
-        unit = product.price_ugx
+        unit = selling_price(product)
         selected = []
         for sel in (row.options_snapshot or []):
             opt = db.get(Option, int(sel.get("option_id", 0)))

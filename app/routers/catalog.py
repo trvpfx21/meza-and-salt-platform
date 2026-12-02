@@ -14,6 +14,7 @@ from app.models.branch import Branch
 from app.models.catalog import BranchProductAvailability, Category, Option, OptionGroup, Product
 from app.models.misc import Review
 from app.security import Role, assert_branch_scope, require_roles
+from app.services.pricing import active_discount_percent, selling_price
 from app.services.state_machine import now_utc
 
 router = APIRouter(prefix="/api", tags=["catalog"])
@@ -47,6 +48,9 @@ class ProductIn(BaseModel):
     position: int = 0
     # None on update means "leave it as it is"; on create it means "active"
     is_active: bool | None = None
+    # owner sale: percent off the list price, optionally until a date
+    discount_percent: int = Field(default=0, ge=0, le=90)
+    discount_ends_at: datetime | None = None
 
 
 class CategoryPatch(BaseModel):
@@ -135,9 +139,15 @@ def get_menu(branch_id: int, db: Session = Depends(get_db)):
         for p in [x for x in products if x.category_id == c.id]:
             av = avails.get(p.id)
             rating_avg, rating_count = ratings.get(p.id, (None, 0))
+            discount = active_discount_percent(p)
             items.append({
                 "id": p.id, "name": p.name, "description": p.description,
-                "price_ugx": p.price_ugx, "image_url": p.image_url,
+                "category_id": p.category_id,
+                # price_ugx is what the customer pays; list_price_ugx is the struck-through price
+                "price_ugx": selling_price(p), "list_price_ugx": p.price_ugx,
+                "discount_percent": discount,
+                "discount_ends_at": p.discount_ends_at if discount else None,
+                "image_url": p.image_url,
                 "rating_avg": rating_avg, "rating_count": rating_count,
                 "available": effective_available(av),
                 "available_until": av.available_until if av and not effective_available(av) else None,
@@ -189,10 +199,14 @@ def update_product(branch_id: int, product_id: int, payload: ProductIn,
     p.category_id = data["category_id"]
     p.image_url = data["image_url"]  # None clears the photo
     p.position = data["position"]
+    p.discount_percent = data.get("discount_percent") or 0
+    p.discount_ends_at = data.get("discount_ends_at")
     if data["is_active"] is not None:
         p.is_active = data["is_active"]
     db.commit()
-    return {"id": p.id, "updated": True}
+    return {"id": p.id, "updated": True,
+            "price_ugx": selling_price(p), "list_price_ugx": p.price_ugx,
+            "discount_percent": active_discount_percent(p)}
 
 
 @router.delete("/branches/{branch_id}/products/{product_id}")
@@ -211,6 +225,33 @@ def remove_product(branch_id: int, product_id: int, db: Session = Depends(get_db
     p.is_active = False
     db.commit()
     return {"id": p.id, "removed": True}
+
+
+class DiscountIn(BaseModel):
+    percent: int = Field(ge=0, le=90)
+    ends_at: datetime | None = None
+
+
+@router.patch("/branches/{branch_id}/products/{product_id}/discount")
+def set_discount(branch_id: int, product_id: int, payload: DiscountIn,
+                 db: Session = Depends(get_db),
+                 user: User = Depends(require_roles(Role.OWNER, Role.BRANCH_MANAGER))):
+    """Put a dish on sale, change the percentage, or end the sale (percent=0)."""
+    _branch_or_404(db, branch_id)
+    assert_branch_scope(user, branch_id)
+    p = db.scalar(select(Product).where(Product.id == product_id, Product.branch_id == branch_id))
+    if p is None:
+        raise ApiError(404, "not_found", "Product not found in this branch.")
+    p.discount_percent = payload.percent
+    p.discount_ends_at = payload.ends_at if payload.percent else None
+    db.commit()
+    db.refresh(p)
+    return {
+        "id": p.id, "name": p.name,
+        "discount_percent": active_discount_percent(p),
+        "discount_ends_at": p.discount_ends_at,
+        "list_price_ugx": p.price_ugx, "price_ugx": selling_price(p),
+    }
 
 
 @router.patch("/branches/{branch_id}/categories/{category_id}")

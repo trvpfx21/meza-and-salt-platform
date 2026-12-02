@@ -9,15 +9,15 @@
  * cache in a few milliseconds and the fresh copy replaces it in the background.
  * The shell list carries ?v= versions, so a new bundle is a new cache entry.
  */
-const CACHE = "ms-shell-v10";
+const CACHE = "ms-shell-v12";
 const SHELL = [
   "/",
-  "/static/styles.css?v=2026-12-02_v11",
-  "/static/theme.css?v=2026-12-02_v11",
-  "/static/interactions.css?v=2026-12-02_v11",
-  "/static/motion.css?v=2026-12-02_v11",
-  "/static/console.css?v=2026-12-02_v11",
-  "/static/app.js?v=2026-12-02_v11",
+  "/static/styles.css?v=2026-12-03_v13",
+  "/static/theme.css?v=2026-12-03_v13",
+  "/static/interactions.css?v=2026-12-03_v13",
+  "/static/motion.css?v=2026-12-03_v13",
+  "/static/console.css?v=2026-12-03_v13",
+  "/static/app.js?v=2026-12-03_v13",
   "/static/manifest.json",
   "/static/icon.svg",
 ];

@@ -1258,7 +1258,11 @@ function productCard(p) {
     <div class="desc">${esc(p.description || "")}</div>
     ${p.rating_count ? `<div class="rating-line" title="${p.rating_count} customer ratings">${ratingStars(p.rating_avg)} <small>${Number(p.rating_avg).toFixed(1)} (${p.rating_count})</small></div>` : ""}
     <div class="row">
-      <span class="price">${ugx(p.price_ugx)}</span>
+      ${
+        p.discount_percent
+          ? `<span class="price sale">${ugx(p.price_ugx)}</span><s class="was">${ugx(p.list_price_ugx)}</s><span class="tag sale">-${p.discount_percent}%</span>`
+          : `<span class="price">${ugx(p.price_ugx)}</span>`
+      }
       ${
         p.available
           ? `<button class="btn small ember" data-add="${p.id}">Add</button>`
@@ -4696,8 +4700,12 @@ async function drawMenuEditor() {
                           : DISH_ICON
                       }</div>
                       <div class="dish-body">
-                        <strong>${esc(p.name)}</strong>
-                        <small>${ugx(p.price_ugx)}${p.available ? "" : " · sold out"}</small>
+                        <strong>${esc(p.name)} ${p.discount_percent ? `<span class="tag sale">-${p.discount_percent}%</span>` : ""}</strong>
+                        <small>${
+                          p.discount_percent
+                            ? `<s>${ugx(p.list_price_ugx)}</s> ${ugx(p.price_ugx)}${p.available ? "" : " · sold out"}`
+                            : `${ugx(p.price_ugx)}${p.available ? "" : " · sold out"}`
+                        }</small>
                       </div>
                       <div class="dish-actions">
                         <button class="btn ghost small" data-dish-edit="${p.id}">Edit</button>
@@ -4838,8 +4846,17 @@ function openDishSheet(product) {
       <div id="secPrice" hidden>
         <div class="field"><label>Selling Price (UGX) *</label>
           <input name="price_ugx" type="number" min="100" step="100" value="${
-            product ? product.price_ugx : ""
+            product ? (product.list_price_ugx ?? product.price_ugx) : ""
           }" placeholder="25000" required /></div>
+        <div class="field"><label>Discount % off this dish</label>
+          <input name="discount_percent" type="number" min="0" max="90" step="1" value="${
+            product?.discount_percent || 0
+          }" placeholder="0" />
+          <p class="hint" style="margin-top:4px">0 = no sale. The customer sees the old price struck through and the new price on the menu.</p></div>
+        <div class="field"><label>Discount ends (optional)</label>
+          <input name="discount_ends_at" type="date" value="${
+            product?.discount_ends_at ? String(product.discount_ends_at).slice(0, 10) : ""
+          }" /></div>
         <div class="field"><label>Display Position Order</label>
           <input name="position" type="number" value="${product?.position || 0}" placeholder="0" /></div>
         <label class="check" style="margin-top:14px"><input type="checkbox" name="available" ${
@@ -4886,6 +4903,8 @@ function openDishSheet(product) {
   $("#dishForm").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const f = new FormData(ev.target);
+    const discountPct = Math.max(0, Math.min(90, Number(f.get("discount_percent") || 0)));
+    const discountEnd = String(f.get("discount_ends_at") || "");
     const body = {
       name: String(f.get("name") || "").trim(),
       description: String(f.get("description") || "").trim() || null,
@@ -4894,10 +4913,13 @@ function openDishSheet(product) {
       image_url: getUrl(),
       position: product?.position || 0,
       is_active: true,
+      discount_percent: discountPct,
+      discount_ends_at: discountPct && discountEnd ? new Date(discountEnd + "T23:59:59").toISOString() : null,
     };
     // inline validation: the field that needs attention is marked, not just a toast
+    const form = ev.target;
     const mark = (name, bad, message) => {
-      const field = f.querySelector(`[name=${name}]`)?.closest(".field");
+      const field = form.querySelector(`[name=${name}]`)?.closest(".field");
       if (!field) return;
       field.classList.toggle("has-error", bad);
       let note = field.querySelector(".error-text");
@@ -4912,7 +4934,7 @@ function openDishSheet(product) {
     mark("name", !body.name, "Give the dish a name");
     mark("price_ugx", !body.price_ugx || body.price_ugx <= 0, "Enter a price above zero");
     if (!body.name || !body.price_ugx || body.price_ugx <= 0) {
-      f.querySelector(".has-error input")?.focus();
+      form.querySelector(".has-error input")?.focus();
       toast("Check the highlighted fields", true);
       return;
     }
@@ -4932,6 +4954,7 @@ function openDishSheet(product) {
       closeSheet();
       toast(editing ? "Dish saved" : "Dish added to the menu");
       drawMenuEditor();
+      drawDiscounts();
     } catch (e) { toast(e.message, true); }
   });
 }
@@ -5468,6 +5491,18 @@ async function ownerMenu(host) {
     <div class="panel" style="margin-top:18px">
       <div class="panel-head">
         <div>
+          <h2 style="font-size:15px">Discounts</h2>
+          <p class="hint" style="margin:4px 0 0">Dishes on sale right now. Set or change a discount from any dish's
+            <strong>Pricing &amp; Stock</strong> tab — customers see the old price struck through.</p>
+        </div>
+        <button class="btn ghost small" id="discountAdd">+ New discount</button>
+      </div>
+      <div id="discountList">${skeletonRows(2)}</div>
+    </div>
+
+    <div class="panel" style="margin-top:18px">
+      <div class="panel-head">
+        <div>
           <h2 style="font-size:15px">Storefront carousel</h2>
           <p class="hint" style="margin:4px 0 0">The first thing a customer sees. Slides rotate left to right.</p>
         </div>
@@ -5482,9 +5517,73 @@ async function ownerMenu(host) {
   if (catAdd) catAdd.addEventListener("click", openCategorySheet);
   const slideAdd = $("#slideAdd");
   if (slideAdd) slideAdd.addEventListener("click", openSlideSheet);
+  const discountAdd = $("#discountAdd");
+  if (discountAdd)
+    discountAdd.addEventListener("click", () => {
+      const first = (S.menuCats || []).flatMap((c) => c.products)[0];
+      if (!first) return toast("Add a dish to the menu first", true);
+      openDishSheet(first);
+    });
   drawMenuEditor();
+  drawDiscounts();
   drawSlides();
 }
+
+/** Every dish currently on sale at this branch, with a one-tap way to end it. */
+async function drawDiscounts() {
+  const host = $("#discountList");
+  if (!host || !S.branchId) return;
+  let sale = [];
+  try {
+    const data = await api(`/branches/${S.branchId}/menu`);
+    sale = (data.categories || []).flatMap((c) => c.products).filter((p) => p.discount_percent > 0);
+  } catch (e) {
+    host.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+    return;
+  }
+  host.innerHTML = sale.length
+    ? `<div class="rows">${sale
+        .map(
+          (p) => `<div class="row-card">
+            <div class="row-main">
+              <strong>${esc(p.name)} <span class="tag sale">-${p.discount_percent}%</span></strong>
+              <small><s>${ugx(p.list_price_ugx)}</s> → ${ugx(p.price_ugx)}
+                ${p.discount_ends_at ? ` · ends ${dateOf(p.discount_ends_at)}` : " · no end date"}</small>
+            </div>
+            <div class="row-actions">
+              <button class="btn ghost small" data-sale-edit="${p.id}">Change</button>
+              <button class="btn ghost small" data-sale-end="${p.id}">End sale</button>
+            </div>
+          </div>`
+        )
+        .join("")}</div>`
+    : `<div class="empty">No dishes on sale. Open a dish and set a discount under Pricing &amp; Stock.</div>`;
+
+  host.querySelectorAll("[data-sale-edit]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const p = sale.find((x) => x.id === Number(b.dataset.saleEdit));
+      if (p) openDishSheet(p);
+    })
+  );
+  host.querySelectorAll("[data-sale-end]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      try {
+        await api(`/branches/${S.branchId}/products/${b.dataset.saleEnd}/discount`, {
+          method: "PATCH",
+          body: { percent: 0 },
+        });
+        toast("Sale ended — the dish is back at full price");
+        drawDiscounts();
+        drawMenuEditor();
+      } catch (e) {
+        toast(e.message, true);
+        b.disabled = false;
+      }
+    })
+  );
+}
+window.drawDiscounts = drawDiscounts;
 
 /* ---- riders -------------------------------------------------------------- */
 function riderStatusTag(r) {

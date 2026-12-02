@@ -372,3 +372,10 @@
 }
 .star-btn:hover { transform: translateY(-1px); }
 .star-btn.on { color: #f59e0b; }
+
+/* ---------- 14. dish discounts -------------------------------------------- */
+.price.sale { color: var(--accent); }
+.price-row .was, .was { color: var(--muted); font-size: 12px; font-weight: 500; }
+.menu-item .row .was { margin: 0 2px 0 6px; }
+.tag.sale { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.menu-item .row { flex-wrap: wrap; row-gap: 4px; }

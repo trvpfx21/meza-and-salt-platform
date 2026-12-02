@@ -20,6 +20,7 @@ from app.models.orders import Order, OrderEvent, OrderItem, SupportTicket
 from app.security import Role, assert_branch_scope, get_current_user, require_roles
 from app.services import dispatch as dispatch_svc
 from app.services.bus import bus
+from app.services.pricing import selling_price
 from app.utils import iso_utc
 from app.services.state_machine import effective_state, now_utc, transition, validate_transition
 from app.models.branch import Branch
@@ -750,8 +751,9 @@ def pos_create_order(payload: PosOrderIn, db: Session = Depends(get_db),
             BranchProductAvailability.product_id == p.id))
         if not effective_available(avail):
             raise ApiError(409, "product_unavailable", f"{p.name} is unavailable.")
-        items_out.append((p, line.quantity, line.note, p.price_ugx * line.quantity))
-        subtotal += p.price_ugx * line.quantity
+        unit = selling_price(p)
+        items_out.append((p, line.quantity, line.note, unit * line.quantity, unit))
+        subtotal += unit * line.quantity
 
     order = Order(
         order_number="pending", branch_id=branch_id,
@@ -762,9 +764,9 @@ def pos_create_order(payload: PosOrderIn, db: Session = Depends(get_db),
     db.add(order)
     db.flush()
     order.order_number = f"POS{order.id:06d}"
-    for p, qty, note, _ in items_out:
+    for p, qty, note, _, unit in items_out:
         db.add(OrderItem(order_id=order.id, product_id=p.id, name_snapshot=p.name,
-                         quantity=qty, unit_price_ugx=p.price_ugx, note=note))
+                         quantity=qty, unit_price_ugx=unit, note=note))
     db.add(OrderEvent(order_id=order.id, seq=1, from_status=None, to_status="placed",
                       actor_role=user.role, actor_id=user.id, note="pos_sale"))
     db.commit()

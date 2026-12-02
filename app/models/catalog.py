@@ -26,7 +26,10 @@ class Product(Base, TimestampMixin):
     category_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id"), index=True)
     name: Mapped[str] = mapped_column(String(255))
     description: Mapped[str | None] = mapped_column(String(2000))
-    price_ugx: Mapped[int] = mapped_column(Integer)  # integer UGX, never float money
+    price_ugx: Mapped[int] = mapped_column(Integer)  # list price, integer UGX
+    # owner sale: percent off the list price, optionally until a date
+    discount_percent: Mapped[int] = mapped_column(Integer, default=0)
+    discount_ends_at: Mapped[datetime | None] = mapped_column(DateTime)
     image_url: Mapped[str | None] = mapped_column(String(500))
     position: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
