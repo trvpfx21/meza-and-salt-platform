@@ -23,3 +23,6 @@ app/static/uploads/
 references/
 .cloud-attachments/
 .idea/
+
+# Cloudflare tooling
+.wrangler/
