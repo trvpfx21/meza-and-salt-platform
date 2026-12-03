@@ -4,6 +4,7 @@ from datetime import timedelta
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -12,6 +13,7 @@ from app.models.auth import User
 from app.models.branch import Branch
 from app.models.misc import (
     AuditLog,
+    CouponRedemption,
     InventoryItem,
     InventoryMovement,
     LoyaltyAccount,
@@ -359,12 +361,16 @@ class PromotionIn(BaseModel):
 @router.post("/promotions", status_code=201)
 def create_promotion(payload: PromotionIn, db: Session = Depends(get_db),
                      user=Depends(require_roles(Role.OWNER, Role.BRANCH_MANAGER))):
-    if payload.kind == "percent" and payload.value > 100:
-        raise ApiError(422, "bad_value", "Percent cannot exceed 100.")
+    if payload.kind == "percent" and not 1 <= payload.value <= 100:
+        raise ApiError(422, "bad_value", "A percentage discount must be between 1 and 100.")
+    if payload.kind == "fixed" and payload.value <= 0:
+        raise ApiError(422, "bad_value", "Enter the amount to take off.")
     if payload.kind == "free_delivery":
         payload.value = 0
+    if db.scalar(select(Promotion).where(Promotion.code == payload.code.strip().upper())):
+        raise ApiError(409, "promo_exists", "That promo code is already in use.")
     promo = Promotion(
-        code=payload.code.upper(), name=payload.name, kind=payload.kind, value=payload.value,
+        code=payload.code.strip().upper(), name=payload.name, kind=payload.kind, value=payload.value,
         branch_id=payload.branch_id, min_subtotal_ugx=payload.min_subtotal_ugx,
         active_from=now_utc(),
         active_to=now_utc() + timedelta(days=payload.active_days) if payload.active_days else None,
@@ -373,20 +379,70 @@ def create_promotion(payload: PromotionIn, db: Session = Depends(get_db),
     )
     db.add(promo)
     audit(db, user, "promo.create", "promotion", payload.code, payload.branch_id)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise ApiError(409, "promo_exists", "That promo code is already in use.")
     db.refresh(promo)
-    return {"id": promo.id, "code": promo.code}
+    return {"id": promo.id, "code": promo.code, "kind": promo.kind, "value": promo.value}
+
+
+def _promo_out(db: Session, p: Promotion) -> dict:
+    used = db.scalar(select(func.count(CouponRedemption.id)).where(
+        CouponRedemption.promotion_id == p.id)) or 0
+    return {
+        "id": p.id, "code": p.code, "name": p.name, "kind": p.kind, "value": p.value,
+        "branch_id": p.branch_id, "is_active": p.is_active,
+        "min_subtotal_ugx": p.min_subtotal_ugx,
+        "active_from": p.active_from.isoformat() if p.active_from else None,
+        "active_to": p.active_to.isoformat() if p.active_to else None,
+        "max_redemptions": p.max_redemptions, "per_user_limit": p.per_user_limit,
+        "redemptions": used,
+    }
 
 
 @router.get("/promotions")
 def list_promotions(db: Session = Depends(get_db),
                     user=Depends(require_roles(Role.OWNER, Role.BRANCH_MANAGER))):
     rows = db.execute(select(Promotion).order_by(Promotion.id.desc()).limit(200)).scalars().all()
-    return [{"id": p.id, "code": p.code, "name": p.name, "kind": p.kind, "value": p.value,
-             "branch_id": p.branch_id, "is_active": p.is_active,
-             "active_to": p.active_to.isoformat() if p.active_to else None,
-             "max_redemptions": p.max_redemptions, "per_user_limit": p.per_user_limit}
-            for p in rows]
+    return [_promo_out(db, p) for p in rows]
+
+
+class PromotionPatch(BaseModel):
+    is_active: bool | None = None
+    name: str | None = None
+    value: int | None = Field(default=None, ge=0)
+    min_subtotal_ugx: int | None = Field(default=None, ge=0)
+    active_days: int | None = Field(default=None, ge=1, le=365)
+    max_redemptions: int | None = None
+
+
+@router.patch("/promotions/{promotion_id}")
+def update_promotion(promotion_id: int, payload: PromotionPatch,
+                     db: Session = Depends(get_db),
+                     user=Depends(require_roles(Role.OWNER, Role.BRANCH_MANAGER))):
+    """Pause/resume a code or adjust it in place. Redemptions are never rewritten."""
+    promo = db.get(Promotion, promotion_id)
+    if promo is None:
+        raise ApiError(404, "not_found", "Promotion not found.")
+    data = payload.model_dump(exclude_unset=True)
+    if "value" in data and data["value"] is not None:
+        if promo.kind == "percent" and not 1 <= data["value"] <= 100:
+            raise ApiError(422, "bad_value", "A percentage discount must be between 1 and 100.")
+        if promo.kind == "fixed" and data["value"] <= 0:
+            raise ApiError(422, "bad_value", "Enter the amount to take off.")
+        if promo.kind != "free_delivery":
+            promo.value = data["value"]
+    for field in ("is_active", "name", "min_subtotal_ugx", "max_redemptions"):
+        if field in data:
+            setattr(promo, field, data[field])
+    if data.get("active_days"):
+        promo.active_to = now_utc() + timedelta(days=data["active_days"])
+    audit(db, user, "promo.patch", "promotion", promo.code, promo.branch_id, data)
+    db.commit()
+    db.refresh(promo)
+    return _promo_out(db, promo)
 
 
 # --- reviews ------------------------------------------------------------------

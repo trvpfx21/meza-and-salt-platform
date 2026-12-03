@@ -1992,6 +1992,18 @@ async function openCartSheet() {
     });
   }
 
+  const promoProblemText = (code) =>
+    ({
+      promo_not_found: "That promo code doesn't exist",
+      promo_inactive: "That promo code is no longer active",
+      promo_other_branch: "That code is for a different branch",
+      promo_not_started: "That promo has not started yet",
+      promo_expired: "That promo code has expired",
+      promo_min_not_met: "Your order is below this promo's minimum spend",
+      promo_exhausted: "That promo code has been fully redeemed",
+      promo_user_limit: "You have already used this promo code",
+    })[code] || code;
+
   const refreshQuote = async () => {
     const box = $("#quoteBox");
     const delivery = $("#fulfil").value === "delivery";
@@ -2017,7 +2029,20 @@ async function openCartSheet() {
             : ""
         }
         <div class="hint" style="margin-top:6px">You earn ${q.loyalty_to_earn} loyalty points</div>
-        ${(q.problems || []).length ? `<div class="hint" style="color:#a3341d;margin-top:6px">${q.problems.map(esc).join(" · ")}</div>` : ""}`;
+        ${
+          q.promo_code
+            ? `<div class="hint" style="color:var(--ok);margin-top:6px">Promo ${esc(q.promo_code)} applied${
+                q.promo_kind === "free_delivery" ? " — delivery is free" : ""
+              }</div>`
+            : ""
+        }
+        ${
+          (q.problems || []).length
+            ? `<div class="hint" style="color:#a3341d;margin-top:6px">${q.problems
+                .map((x) => esc(promoProblemText(x)))
+                .join(" · ")}</div>`
+            : ""
+        }`;
       $("#placeBtn").disabled = !q.orderable;
     } catch (e) {
       box.innerHTML = `<div class="hint" style="color:#a3341d">${esc(e.message)}</div>`;
@@ -5144,6 +5169,7 @@ const OWNER_TABS = [
   { key: "overview", label: "Overview" },
   { key: "branches", label: "Branches" },
   { key: "menu", label: "Menu" },
+  { key: "promos", label: "Promos" },
   { key: "riders", label: "Riders" },
   { key: "support", label: "Customer care" },
   { key: "reports", label: "Reports" },
@@ -5215,6 +5241,7 @@ async function paintOwner() {
     overview: ownerOverview,
     branches: ownerBranches,
     menu: ownerMenu,
+    promos: ownerPromos,
     riders: ownerRiders,
     support: ownerSupport,
     reports: ownerReports,
@@ -5584,6 +5611,155 @@ async function drawDiscounts() {
   );
 }
 window.drawDiscounts = drawDiscounts;
+
+/* ---- promo codes --------------------------------------------------------- */
+function promoValueText(p) {
+  if (p.kind === "percent") return `${p.value}% off`;
+  if (p.kind === "fixed") return `${ugx(p.value)} off`;
+  return "Free delivery";
+}
+
+async function ownerPromos(host) {
+  let promos = [];
+  try {
+    promos = await api("/promotions");
+  } catch (e) {
+    host.innerHTML = errorState(e.message);
+    return;
+  }
+  const now = Date.now();
+  const branchName = (id) => S.branches.find((b) => b.id === id)?.name || "All branches";
+  const live = promos.filter(
+    (p) => p.is_active && (!p.active_to || new Date(p.active_to).getTime() > now)
+  ).length;
+
+  host.innerHTML = `
+    <div class="ops-strip">
+      <div class="ops-pill ok"><strong>${live}</strong><span>codes live right now</span></div>
+      <div class="ops-pill"><strong>${promos.length}</strong><span>codes in total</span></div>
+      <div class="ops-pill"><strong>${promos.reduce((n, p) => n + (p.redemptions || 0), 0)}</strong><span>redemptions</span></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <h2 style="font-size:15px">Create a promo code</h2>
+          <p class="hint" style="margin:4px 0 0">Customers type the code in the cart. Percentage, fixed amount and
+            free delivery all price on the server before the order is placed.</p>
+        </div>
+      </div>
+      <form id="promoForm">
+        <div class="grid cols-3">
+          <div class="field"><label>Code *</label>
+            <input name="code" placeholder="WELCOME10" maxlength="32" required style="text-transform:uppercase" /></div>
+          <div class="field"><label>Name *</label>
+            <input name="name" placeholder="Welcome offer" maxlength="120" required /></div>
+          <div class="field"><label>Type</label>
+            <select name="kind">
+              <option value="percent">Percentage off</option>
+              <option value="fixed">Fixed amount off</option>
+              <option value="free_delivery">Free delivery</option>
+            </select></div>
+          <div class="field" id="promoValueField"><label>Value *</label>
+            <input name="value" type="number" min="1" step="1" placeholder="10" />
+            <p class="hint" style="margin-top:4px">Percent for percentage off, UGX for fixed.</p></div>
+          <div class="field"><label>Minimum spend (UGX)</label>
+            <input name="min_subtotal_ugx" type="number" min="0" step="100" value="0" /></div>
+          <div class="field"><label>Branch</label>
+            <select name="branch_id">
+              <option value="">All branches</option>
+              ${S.branches.map((b) => `<option value="${b.id}">${esc(b.name)}</option>`).join("")}
+            </select></div>
+          <div class="field"><label>Valid for (days)</label>
+            <input name="active_days" type="number" min="1" max="365" value="30" /></div>
+          <div class="field"><label>Max redemptions</label>
+            <input name="max_redemptions" type="number" min="1" placeholder="unlimited" /></div>
+          <div class="field"><label>Uses per customer</label>
+            <input name="per_user_limit" type="number" min="1" value="1" /></div>
+        </div>
+        <button class="btn ember" type="submit">Create promo code</button>
+      </form>
+    </div>
+
+    <div class="panel" style="margin-top:18px">
+      <div class="panel-head">
+        <h2 style="font-size:15px">Your codes</h2>
+        <span class="hint">pausing keeps the code and its history</span>
+      </div>
+      <div class="rows">
+        ${promos
+          .map(
+            (p) => `<div class="row-card">
+              <div class="row-main">
+                <strong><span class="promo-code">${esc(p.code)}</span> ${esc(p.name)}
+                  <span class="tag ${p.is_active ? "open" : "closed"}">${p.is_active ? "Active" : "Paused"}</span></strong>
+                <small>${promoValueText(p)} · ${esc(branchName(p.branch_id))}
+                  ${p.min_subtotal_ugx ? ` · min ${ugx(p.min_subtotal_ugx)}` : ""}
+                  · ${p.redemptions || 0} used${p.max_redemptions ? ` / ${p.max_redemptions}` : ""}
+                  ${p.active_to ? ` · ends ${dateOf(p.active_to)}` : " · no end date"}</small>
+              </div>
+              <div class="row-actions">
+                <button class="btn ghost small" data-promo-toggle="${p.id}">${p.is_active ? "Pause" : "Activate"}</button>
+              </div>
+            </div>`
+          )
+          .join("") || emptyState({ title: "No promo codes yet", body: "Create one above and it works in the cart immediately." })}
+      </div>
+    </div>`;
+
+  const kind = $("#promoForm").kind;
+  const valueField = $("#promoValueField");
+  const syncKind = () => {
+    const free = kind.value === "free_delivery";
+    valueField.hidden = free;
+    valueField.querySelector("input").required = !free;
+  };
+  kind.addEventListener("change", syncKind);
+  syncKind();
+
+  $("#promoForm").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const f = new FormData(ev.target);
+    const kindValue = String(f.get("kind"));
+    const body = {
+      code: String(f.get("code") || "").trim().toUpperCase(),
+      name: String(f.get("name") || "").trim(),
+      kind: kindValue,
+      value: kindValue === "free_delivery" ? 0 : Number(f.get("value") || 0),
+      min_subtotal_ugx: Number(f.get("min_subtotal_ugx") || 0),
+      branch_id: f.get("branch_id") ? Number(f.get("branch_id")) : null,
+      active_days: f.get("active_days") ? Number(f.get("active_days")) : null,
+      max_redemptions: f.get("max_redemptions") ? Number(f.get("max_redemptions")) : null,
+      per_user_limit: f.get("per_user_limit") ? Number(f.get("per_user_limit")) : null,
+    };
+    if (!body.code || !body.name) return toast("Give the code and a name", true);
+    if (kindValue !== "free_delivery" && body.value <= 0)
+      return toast(kindValue === "percent" ? "Enter a percentage between 1 and 100" : "Enter the amount off", true);
+    try {
+      const created = await api("/promotions", { method: "POST", body });
+      toast(`Promo ${created.code} is live`);
+      paintOwner();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  });
+
+  host.querySelectorAll("[data-promo-toggle]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const promo = promos.find((p) => p.id === Number(b.dataset.promoToggle));
+      if (!promo) return;
+      b.disabled = true;
+      try {
+        await api(`/promotions/${promo.id}`, { method: "PATCH", body: { is_active: !promo.is_active } });
+        toast(promo.is_active ? `${promo.code} paused` : `${promo.code} is live again`);
+        paintOwner();
+      } catch (e) {
+        toast(e.message, true);
+        b.disabled = false;
+      }
+    })
+  );
+}
 
 /* ---- riders -------------------------------------------------------------- */
 function riderStatusTag(r) {

@@ -203,6 +203,9 @@ def compute_totals(db: Session, user_id: int, branch_id: int, items: list[CartIt
         "min_order_ugx": min_order,
         "to_minimum_ugx": max(0, min_order - subtotal),
         "promo_id": promo.id if promo and not promo_err else None,
+        # enough for the cart to confirm what it applied (a free-delivery code has no discount line)
+        "promo_code": promo.code if promo and not promo_err else None,
+        "promo_kind": promo.kind if promo and not promo_err else None,
     }
 
 

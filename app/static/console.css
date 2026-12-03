@@ -379,3 +379,13 @@
 .menu-item .row .was { margin: 0 2px 0 6px; }
 .tag.sale { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
 .menu-item .row { flex-wrap: wrap; row-gap: 4px; }
+
+/* promo codes (owner → Promos) */
+.promo-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: var(--wash);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 1px 6px;
+  letter-spacing: .04em;
+}
