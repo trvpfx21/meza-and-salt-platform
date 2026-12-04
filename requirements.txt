@@ -10,5 +10,6 @@ httpx>=0.27
 python-multipart>=0.0.9
 pytest>=8.0
 
-# PostgreSQL (production): uncomment, then set DATABASE_URL=postgresql+psycopg://...
-# psycopg[binary]>=3.1
+# PostgreSQL (production/hosted): DATABASE_URL=postgresql://... is normalised
+# to the psycopg 3 driver in app/db.py
+psycopg[binary]>=3.1

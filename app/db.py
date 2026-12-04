@@ -11,14 +11,28 @@ class Base(DeclarativeBase):
     pass
 
 
+def normalise_url(url: str) -> str:
+    """Accept the URL shape hosts hand you (`postgres://…`, or a plain
+    `postgresql://…` from Neon/Render) and use the psycopg 3 driver."""
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://"):]
+    if url.startswith("postgresql://"):
+        url = "postgresql+psycopg://" + url[len("postgresql://"):]
+    return url
+
+
 def _engine_for(url: str):
     kwargs: dict = {"future": True}
     if url.startswith("sqlite"):
         kwargs["connect_args"] = {"check_same_thread": False}
+    else:
+        # Hosted Postgres (Neon/Render) drops idle connections: check them first
+        # rather than handing a dead socket to a request.
+        kwargs.update(pool_pre_ping=True, pool_recycle=300)
     return create_engine(url, **kwargs)
 
 
-engine = _engine_for(get_settings().database_url)
+engine = _engine_for(normalise_url(get_settings().database_url))
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False, future=True)
 
 
