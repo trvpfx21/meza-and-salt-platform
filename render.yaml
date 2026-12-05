@@ -11,9 +11,18 @@ services:
         value: production
       - key: JWT_SECRET
         generateValue: true
-      # No DATABASE_URL on purpose: the app falls back to SQLite so a one-click
-      # deploy works with nothing to type. Data lives on the container's disk,
-      # which Render wipes on redeploy. Add DATABASE_URL (free Neon Postgres,
-      # postgresql://... ) in the dashboard to make data permanent.
+      # Postgres, not the container's disk: a free web service gets a fresh
+      # filesystem on every restart/redeploy, so SQLite data would not survive.
+      - key: DATABASE_URL
+        fromDatabase:
+          name: meza-salt-db
+          property: connectionString
       - key: DISPATCH_WORKER
         value: "1"
+
+databases:
+  - name: meza-salt-db
+    plan: free
+    databaseName: meza_salt
+    user: meza
+    region: frankfurt
