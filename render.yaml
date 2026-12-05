@@ -11,7 +11,9 @@ services:
         value: production
       - key: JWT_SECRET
         generateValue: true
-      - key: DATABASE_URL
-        sync: false
+      # No DATABASE_URL on purpose: the app falls back to SQLite so a one-click
+      # deploy works with nothing to type. Data lives on the container's disk,
+      # which Render wipes on redeploy. Add DATABASE_URL (free Neon Postgres,
+      # postgresql://... ) in the dashboard to make data permanent.
       - key: DISPATCH_WORKER
         value: "1"
